@@ -53,10 +53,10 @@ Use the first command for local MySQL (enter `opd-local` with the default setup)
 
 ## Demo in the interview
 
-1. Register a fictional patient such as Mira Sen, age 28, with phone `2025550190`. Search first by `Mira`, then by `0190`.
-2. Select **Book** beside the patient. The booking screen opens with them preselected. Enter a doctor name and a date/time for today.
-3. Open **Consult** from today's schedule. Enter `36.7` °C, `76` bpm, and a short note such as “Routine follow-up.” Select **Mark consultation complete**.
-4. Open **Patients → History** for Mira to show the completed visit. Show **Reports** for today's booked, completed, and waiting counts and the doctor breakdown.
+1. Register a fictional patient such as Mira Sen, age 28, with phone `2025550190`. Search first by `Mira`, then by `0190`. If you want to demo with an existing patient, search for `0116` to find Sam Verma in the seed data.
+2. Select **Book** beside the patient, enter a doctor and a time today, and point out their **Waiting** entry on the clinic timeline. **Next in queue** highlights the earliest scheduled visit that isn't complete yet.
+3. Open **Consult** on your patient's visit. Enter `36.7` °C, `76` bpm, and a note such as “Routine follow-up.” Select **Mark consultation complete**. Go back to the queue to show the visit marked **Completed** and the counts updated.
+4. Open **Patients → History** for that patient to show the newest completed visit, its vitals, and the expandable notes. Finish on **Reports** to show the visit counted under the assigned doctor.
 
 For an extra check, book a visit for tomorrow: it should be absent from today's schedule and present in tomorrow's report.
 

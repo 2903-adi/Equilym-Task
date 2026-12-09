@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Appointment, errorMessage, OpdApi, Patient, PatientForm } from './opd-api';
@@ -62,7 +62,8 @@ import { Appointment, errorMessage, OpdApi, Patient, PatientForm } from './opd-a
                   <span class="muted row-note">{{ person.gender }} · {{ person.age }} yrs · {{ person.phone }}</span>
                 </div>
                 <div class="row-actions">
-                  <button type="button" class="secondary small" (click)="showHistory(person)">History</button>
+                  <button type="button" class="secondary small" #historyButton
+                    (click)="showHistory(person, historyButton)">History</button>
                   <a class="button small" routerLink="/appointments" [queryParams]="{ patient: person.id }">Book</a>
                 </div>
               </li>
@@ -75,31 +76,51 @@ import { Appointment, errorMessage, OpdApi, Patient, PatientForm } from './opd-a
     </div>
 
     @if (selectedPatient(); as person) {
-      <section class="card history">
+      <section class="card history" aria-labelledby="history-title">
         <div class="split-row">
-          <h2>Consultation history · {{ person.name }}</h2>
+          <div>
+            <p class="eyebrow queue-kicker">Visit timeline</p>
+            <h2 id="history-title" #historyTitle tabindex="-1">Consultation history · {{ person.name }}</h2>
+          </div>
           <button type="button" class="secondary small" (click)="closeHistory()">Close</button>
         </div>
         @if (historyError()) {
           <p class="error" role="alert">{{ historyError() }}</p>
         } @else if (loadingHistory()) {
           <p class="muted" role="status">Loading history…</p>
-        } @else {
-          <ul class="rows">
-            @for (visit of completedVisits(); track visit.id) {
+        } @else if (completedVisits().length) {
+          <ol class="timeline history-timeline" role="list">
+            @for (visit of completedVisits(); track visit.id; let latest = $first) {
               @if (visit.consultation; as summary) {
-                <li class="history-row">
-                  <strong>{{ visit.doctor }}</strong>
-                  <span class="muted row-note">Visit: {{ visit.startsAt | date:'medium' }}</span>
-                  <span class="muted row-note">Completed: {{ summary.completedAt | date:'medium' }}</span>
-                  <p>{{ summary.temperature }} °C · {{ summary.pulse }} bpm</p>
-                  <p class="notes">{{ summary.notes }}</p>
+                <li class="timeline-item timeline-done">
+                  <div class="timeline-body visit-card">
+                    <div class="split-row">
+                      <div class="timeline-person">
+                        <h3>{{ visit.doctor }}</h3>
+                        <p class="muted row-note">
+                          Completed <time [attr.datetime]="summary.completedAt">{{ summary.completedAt | date:'medium' }}</time>
+                        </p>
+                        <p class="muted row-note">
+                          Scheduled <time [attr.datetime]="visit.startsAt">{{ visit.startsAt | date:'medium' }}</time>
+                        </p>
+                      </div>
+                      @if (latest) { <span class="badge done">Latest completed</span> }
+                    </div>
+                    <dl class="visit-vitals">
+                      <div><dt>Temperature</dt><dd>{{ summary.temperature }} °C</dd></div>
+                      <div><dt>Pulse</dt><dd>{{ summary.pulse }} bpm</dd></div>
+                    </dl>
+                    <details class="visit-notes">
+                      <summary>Consultation notes</summary>
+                      <p class="notes">{{ summary.notes }}</p>
+                    </details>
+                  </div>
                 </li>
               }
-            } @empty {
-              <li class="empty">No completed consultations yet.</li>
             }
-          </ul>
+          </ol>
+        } @else {
+          <p class="empty">No completed consultations yet.</p>
         }
       </section>
     }
@@ -107,6 +128,9 @@ import { Appointment, errorMessage, OpdApi, Patient, PatientForm } from './opd-a
 })
 export class PatientsPage implements OnInit {
   private readonly api = inject(OpdApi);
+  private readonly injector = inject(Injector);
+  private readonly historyTitle = viewChild<ElementRef<HTMLElement>>('historyTitle');
+  private historyButton: HTMLButtonElement | null = null;
   private searchCount = 0;
   private historyCount = 0;
   patient: PatientForm = this.blankPatient();
@@ -158,11 +182,15 @@ export class PatientsPage implements OnInit {
     }
   }
 
-  async showHistory(person: Patient) {
+  async showHistory(person: Patient, button: HTMLButtonElement) {
     const request = ++this.historyCount;
+    this.historyButton = button;
     this.selectedPatient.set(person);
     this.loadingHistory.set(true);
     this.historyError.set('');
+    afterNextRender(() => {
+      if (request === this.historyCount) this.historyTitle()?.nativeElement.focus();
+    }, { injector: this.injector });
     try {
       const visits = await this.api.history(person.id);
       if (request === this.historyCount) this.completedVisits.set(visits);
@@ -176,6 +204,8 @@ export class PatientsPage implements OnInit {
   closeHistory() {
     this.historyCount++;
     this.selectedPatient.set(null);
+    this.historyButton?.focus();
+    this.historyButton = null;
   }
 
   private blankPatient(): PatientForm {

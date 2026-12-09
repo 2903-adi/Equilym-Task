@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BookingForm, errorMessage, OpdApi, Patient, Today } from './opd-api';
@@ -10,7 +10,7 @@ import { BookingForm, errorMessage, OpdApi, Patient, Today } from './opd-api';
     <header class="page-heading">
       <p class="eyebrow">02 / Scheduling</p>
       <h1>Appointments</h1>
-      <p>Book a visit and see the clinic's schedule for today.</p>
+      <p>Book a visit and follow today's clinic queue from booking to consultation.</p>
     </header>
 
     <div class="workspace-grid">
@@ -43,9 +43,15 @@ import { BookingForm, errorMessage, OpdApi, Patient, Today } from './opd-api';
         </button>
       </form>
 
-      <section class="card list-card">
+      <section class="card list-card queue-card" aria-labelledby="queue-title">
         <div class="split-row">
-          <h2>Today's appointments</h2>
+          <div>
+            <p class="eyebrow queue-kicker">Today's appointments</p>
+            <h2 id="queue-title">Clinic queue</h2>
+            @if (today(); as day) {
+              <p class="muted row-note">{{ day.date | date:'fullDate' }}</p>
+            }
+          </div>
           <button type="button" class="secondary small" (click)="loadToday()" [disabled]="loading()">Refresh</button>
         </div>
         @if (todayError()) {
@@ -53,25 +59,61 @@ import { BookingForm, errorMessage, OpdApi, Patient, Today } from './opd-api';
         } @else if (loading()) {
           <p class="muted" role="status">Loading appointments…</p>
         } @else if (today(); as day) {
-          <p class="muted">{{ day.date | date:'fullDate' }}</p>
-          <ul class="rows">
-            @for (visit of day.appointments; track visit.id) {
-              <li class="split-row">
+          @if (day.appointments.length) {
+            <dl class="queue-counts">
+              <div><dt>Waiting</dt><dd>{{ waitingVisits().length }}</dd></div>
+              <div><dt>Completed</dt><dd>{{ day.appointments.length - waitingVisits().length }}</dd></div>
+            </dl>
+
+            @if (waitingVisits()[0]; as nextVisit) {
+              <div class="queue-next">
                 <div>
-                  <strong>{{ visit.startsAt | date:'shortTime' }} · {{ visit.patientName }}</strong>
-                  <span class="muted row-note">{{ visit.doctor }}</span>
-                  <span class="badge" [class.done]="visit.consultation">
-                    {{ visit.consultation ? 'Completed' : 'Booked' }}
-                  </span>
+                  <p class="eyebrow">Next in queue</p>
+                  <h3>{{ nextVisit.patientName }}</h3>
+                  <p>
+                    <time [attr.datetime]="nextVisit.startsAt">{{ nextVisit.startsAt | date:'shortTime' }}</time>
+                    · {{ nextVisit.doctor }}
+                  </p>
                 </div>
-                <a class="button secondary small" [routerLink]="['/appointments', visit.id, 'consultation']">
-                  {{ visit.consultation ? 'View summary' : 'Consult' }}
+                <a class="button small" [routerLink]="['/appointments', nextVisit.id, 'consultation']">
+                  Start consultation
                 </a>
-              </li>
-            } @empty {
-              <li class="empty">No appointments booked for today.</li>
+              </div>
+            } @else {
+              <p class="success">You're all caught up. Every appointment today is complete.</p>
             }
-          </ul>
+
+            <div class="queue-schedule">
+              <h3>Schedule</h3>
+              <ol class="timeline queue-timeline" role="list">
+                @for (visit of day.appointments; track visit.id) {
+                  <li class="timeline-item" [class.timeline-done]="visit.consultation">
+                    <time class="timeline-time" [attr.datetime]="visit.startsAt">
+                      {{ visit.startsAt | date:'shortTime' }}
+                    </time>
+                    <div class="timeline-body split-row">
+                      <div class="timeline-person">
+                        <strong>{{ visit.patientName }}</strong>
+                        <span class="muted row-note">{{ visit.doctor }}</span>
+                      </div>
+                      <div class="row-actions">
+                        <span class="badge" [class.done]="visit.consultation">
+                          {{ visit.consultation ? 'Completed' : 'Waiting' }}
+                        </span>
+                        <a class="button secondary small"
+                          [attr.aria-label]="(visit.consultation ? 'View summary for ' : 'Consult ') + visit.patientName"
+                          [routerLink]="['/appointments', visit.id, 'consultation']">
+                          {{ visit.consultation ? 'View summary' : 'Consult' }}
+                        </a>
+                      </div>
+                    </div>
+                  </li>
+                }
+              </ol>
+            </div>
+          } @else {
+            <p class="empty">No appointments booked for today. Book a visit to start the queue.</p>
+          }
         }
       </section>
     </div>
@@ -85,6 +127,7 @@ export class AppointmentsPage implements OnInit {
   readonly patients = signal<Patient[]>([]);
   readonly patientsReady = signal(false);
   readonly today = signal<Today | null>(null);
+  readonly waitingVisits = computed(() => this.today()?.appointments.filter((visit) => !visit.consultation) ?? []);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly saved = signal('');
